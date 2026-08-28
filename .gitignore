@@ -1,0 +1,17 @@
+# Never commit local Claude Code credentials or per-user settings.
+# These may contain API tokens, internal gateway URLs, or machine paths.
+settings.json
+settings.local.json
+.credentials.json
+*.token
+*.key
+*.pem
+
+# OS junk
+Thumbs.db
+.DS_Store
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
