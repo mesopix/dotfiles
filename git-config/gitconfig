@@ -24,8 +24,8 @@
 	amd = commit --amend --no-edit
 	revert = rvt
 	fc = fetch
-	poh = push origin head
-	pohf = push origin head --force
+	poh = push origin HEAD
+	pohf = push origin HEAD --force
 	rs = reset
 	tt = test
 	sh = show HEAD
