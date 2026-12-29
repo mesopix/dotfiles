@@ -272,6 +272,12 @@ function Test-PowerShellSyntax([byte[]]$Bytes) {
 # -- Command and settings helpers ------------------------
 
 function Find-PowerShellExe {
+  $pwshCmd = Get-Command 'pwsh.exe' -ErrorAction SilentlyContinue
+  if ($pwshCmd) {
+    $p = $pwshCmd.Source
+    if (-not $p) { $p = $pwshCmd.Path }
+    if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) { return $p }
+  }
   $systemDir = $env:SystemRoot
   if (-not $systemDir) { $systemDir = $env:windir }
   if ($systemDir) {

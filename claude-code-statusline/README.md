@@ -1,6 +1,6 @@
 # Claude Code Statusline
 
-一个单文件 PowerShell 脚本（使用 Windows 自带的 Windows PowerShell 5.1 运行），为 Claude Code 渲染信息丰富的状态栏：模型、上下文占用、目录与 git 分支、会话时长、effort 等级、thinking 状态，以及 5 小时 / 7 天用量进度条。无需 Git Bash 或 jq。
+一个单文件 PowerShell 脚本（安装时优先使用 PowerShell 7 的 `pwsh`，未安装则回退 Windows 自带的 Windows PowerShell 5.1），为 Claude Code 渲染信息丰富的状态栏：模型、上下文占用、目录与 git 分支、会话时长、effort 等级、thinking 状态，以及 5 小时 / 7 天用量进度条。无需 Git Bash 或 jq。
 
 ## 效果
 
@@ -20,7 +20,7 @@ weekly  ●○○○○○○○○○  11% ⟳ aug 25, 9:00am
 
 | 依赖 | 用途 | 获取方式 |
 |---|---|---|
-| Windows PowerShell 5.1 | 运行脚本、解析 JSON | Windows 自带 |
+| PowerShell 7 (`pwsh`) 或 Windows PowerShell 5.1 | 运行脚本、解析 JSON（优先使用 `pwsh`） | `pwsh` 可选，缺失时回退 Windows 自带 5.1 |
 | git | 显示分支与脏标记（可选） | — |
 
 ## 可选项

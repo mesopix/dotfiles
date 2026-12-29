@@ -9,14 +9,6 @@ $API_FALLBACK_ENABLED = $false
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 try { [Console]::OutputEncoding = $utf8NoBom } catch { }
 
-$jsonSerializer = $null
-try {
-  Add-Type -AssemblyName System.Web.Extensions
-  $jsonSerializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
-  $jsonSerializer.MaxJsonLength = 67108864
-  $jsonSerializer.RecursionLimit = 256
-} catch { $jsonSerializer = $null }
-
 # -- Unicode symbols built from code points (source stays ASCII) --
 
 $esc = [string][char]0x1B
@@ -123,13 +115,22 @@ function Get-UnixNow {
   return [long][math]::Floor(([DateTimeOffset]::UtcNow - $epoch).TotalSeconds)
 }
 
-function ConvertTo-IsoEpoch([string]$Iso) {
-  if ([string]::IsNullOrWhiteSpace($Iso)) { return $null }
+function ConvertTo-IsoEpoch($Iso) {
+  if ($null -eq $Iso) { return $null }
+  if ($Iso -is [DateTime] -or $Iso -is [DateTimeOffset]) {
+    try {
+      $dto = [DateTimeOffset]$Iso
+      $epoch0 = [DateTimeOffset]'1970-01-01T00:00:00Z'
+      return [long][math]::Floor(($dto - $epoch0).TotalSeconds)
+    } catch { return $null }
+  }
+  $text = [string]$Iso
+  if ([string]::IsNullOrWhiteSpace($text)) { return $null }
   $styles = [System.Globalization.DateTimeStyles]::AssumeLocal
   $inv = [System.Globalization.CultureInfo]::InvariantCulture
   $epoch = [DateTimeOffset]'1970-01-01T00:00:00Z'
-  $candidates = @($Iso.Trim())
-  if ($Iso -match '^(.*\.\d{7})\d+(.*)$') {
+  $candidates = @($text.Trim())
+  if ($text -match '^(.*\.\d{7})\d+(.*)$') {
     $candidates += ($Matches[1] + $Matches[2])
   }
   foreach ($candidate in $candidates) {
@@ -143,6 +144,7 @@ function ConvertTo-IsoEpoch([string]$Iso) {
 
 function ConvertTo-EpochNumber($Value) {
   if ($null -eq $Value -or $Value -is [bool]) { return $null }
+  if ($Value -is [DateTime] -or $Value -is [DateTimeOffset]) { return ConvertTo-IsoEpoch $Value }
   if ($Value -is [int] -or $Value -is [long] -or $Value -is [double] -or $Value -is [decimal] -or $Value -is [single]) {
     try { return [long][math]::Floor([double]$Value) } catch { return $null }
   }
@@ -182,9 +184,6 @@ function Format-EpochTime($Epoch, [string]$Style) {
 
 function ConvertFrom-JsonSafe([string]$Text) {
   if ([string]::IsNullOrWhiteSpace($Text)) { return $null }
-  if ($null -ne $jsonSerializer) {
-    try { return $jsonSerializer.DeserializeObject($Text) } catch { return $null }
-  }
   try { return ($Text | ConvertFrom-Json) } catch { return $null }
 }
 
@@ -210,17 +209,37 @@ function Invoke-GitCommand([string[]]$GitArgs) {
   return [pscustomobject]@{ Status = $status; Output = $text }
 }
 
-function Get-ParentCommandLine {
+function Get-AncestorCommandLine {
+  $rows = @()
   try {
-    $self = Get-WmiObject -Class Win32_Process -Filter ('ProcessId = ' + $PID) -ErrorAction Stop
-    if ($null -eq $self) { return '' }
-    $parentId = [int]$self.ParentProcessId
-    if ($parentId -le 0) { return '' }
-    $parent = Get-WmiObject -Class Win32_Process -Filter ('ProcessId = ' + $parentId) -ErrorAction Stop
-    if ($null -eq $parent) { return '' }
-    if ($null -ne $parent.CommandLine) { return [string]$parent.CommandLine }
-  } catch { }
-  return ''
+    $searcher = New-Object System.Management.ManagementObjectSearcher('SELECT ProcessId, ParentProcessId, CommandLine FROM Win32_Process WHERE CommandLine IS NOT NULL')
+    try {
+      $rows = @($searcher.Get())
+    } finally {
+      $searcher.Dispose()
+    }
+  } catch {
+    return ''
+  }
+  $byId = @{}
+  foreach ($row in $rows) {
+    try { $byId[[int]$row.ProcessId] = $row } catch { }
+  }
+  $current = $byId[[int]$PID]
+  if ($null -eq $current) { return '' }
+  $parentId = 0
+  try { $parentId = [int]$current.ParentProcessId } catch { return '' }
+  $lines = @()
+  for ($depth = 0; $depth -lt 4 -and $parentId -gt 0; $depth++) {
+    $parent = $byId[$parentId]
+    if ($null -eq $parent) { break }
+    if ($null -ne $parent.CommandLine) {
+      $text = [string]$parent.CommandLine
+      if (-not [string]::IsNullOrEmpty($text)) { $lines += $text }
+    }
+    try { $parentId = [int]$parent.ParentProcessId } catch { break }
+  }
+  return ($lines -join ' ')
 }
 
 function Invoke-Statusline {
@@ -283,80 +302,82 @@ function Invoke-Statusline {
   }
 
   $thinkingStatus = 'No Thinking'
-  if ($transcriptExists) {
-    try {
-      $tailLines = @(Get-Content -LiteralPath $transcript -Tail 2000 -Encoding UTF8 -ErrorAction Stop)
-      $entries = New-Object System.Collections.ArrayList
-      foreach ($line in $tailLines) {
-        if ($null -eq $line) { continue }
-        $textLine = [string]$line
-        if (-not $textLine.Trim()) { continue }
-        $entry = ConvertFrom-JsonSafe $textLine
-        if ($null -ne $entry) { [void]$entries.Add($entry) }
-      }
-      $userIndexes = New-Object System.Collections.ArrayList
-      for ($i = 0; $i -lt $entries.Count; $i++) {
-        if ((Get-PropValue $entries[$i] 'type') -ceq 'user') { [void]$userIndexes.Add($i) }
-      }
-      $start = 0
-      if ($userIndexes.Count -gt 5) { $start = [int]$userIndexes[$userIndexes.Count - 5] + 1 }
-      for ($i = $start; $i -lt $entries.Count; $i++) {
-        $entry = $entries[$i]
-        if ((Get-PropValue $entry 'type') -cne 'assistant') { continue }
-        $message = Get-PropValue $entry 'message'
-        $content = Get-PropValue $message 'content'
-        if ($null -eq $content) { continue }
-        foreach ($item in @($content)) {
-          if ((Get-PropValue $item 'type') -ceq 'thinking') { $thinkingStatus = 'Thinking'; break }
-        }
-        if ($thinkingStatus -eq 'Thinking') { break }
-      }
-    } catch { }
-  }
-
   $invokedSkills = ''
   if ($transcriptExists) {
     try {
+      $tailLimit = 2000
+      $tailLines = New-Object 'System.Collections.Generic.Queue[string]'
+      $userIndexes = New-Object System.Collections.ArrayList
       $skillNames = New-Object System.Collections.ArrayList
       $seenSkills = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
       $skillPrefix = 'Base directory for this skill:'
+      $userMarker = '"type":"user"'
+      $assistantMarker = '"type":"assistant"'
+      $thinkingMarker = '"type":"thinking"'
+      $lineIndex = 0
       foreach ($line in [System.IO.File]::ReadLines($transcript, $utf8NoBom)) {
         if ([string]::IsNullOrWhiteSpace($line)) { continue }
-        if (-not $line.Contains($skillPrefix) -and -not $line.Contains('Skill')) { continue }
-        $entry = ConvertFrom-JsonSafe $line
-        if ($null -eq $entry) { continue }
-        $message = Get-PropValue $entry 'message'
-        $content = Get-PropValue $message 'content'
-        if ($null -eq $content) { continue }
-        foreach ($item in @($content)) {
-          $itemType = Get-PropValue $item 'type'
-          $skillName = ''
-          if ($itemType -ceq 'tool_use' -and (Get-PropValue $item 'name') -ceq 'Skill') {
-            $inputObj = Get-PropValue $item 'input'
-            $rawSkill = Get-PropValue $inputObj 'skill'
-            if ($null -ne $rawSkill -and -not ($rawSkill -is [bool] -and -not $rawSkill)) { $skillName = [string]$rawSkill }
-          } elseif ($itemType -ceq 'text') {
-            $text = Get-StringValue (Get-PropValue $item 'text') ''
-            if ($text.StartsWith($skillPrefix, [System.StringComparison]::Ordinal)) {
-              $rest = $text.Substring($skillPrefix.Length)
-              if ($rest.StartsWith(' ')) { $rest = $rest.Substring(1) }
-              $nl = $rest.IndexOf("`n")
-              if ($nl -ge 0) { $rest = $rest.Substring(0, $nl) }
-              if ($rest.EndsWith("`r")) { $rest = $rest.Substring(0, $rest.Length - 1) }
-              $rest = $rest.Replace('\', '/')
-              $parts = $rest.Split('/')
-              if ($parts.Length -gt 0) { $skillName = $parts[$parts.Length - 1] }
+        $lineIndex++
+        if ($line.Contains($userMarker)) { [void]$userIndexes.Add($lineIndex) }
+        if ($line.Contains($skillPrefix) -or $line.Contains('"name":"Skill","input"')) {
+          $entry = ConvertFrom-JsonSafe $line
+          if ($null -ne $entry) {
+            $message = Get-PropValue $entry 'message'
+            $content = Get-PropValue $message 'content'
+            if ($null -ne $content) {
+              foreach ($item in @($content)) {
+                $itemType = Get-PropValue $item 'type'
+                $skillName = ''
+                if ($itemType -ceq 'tool_use' -and (Get-PropValue $item 'name') -ceq 'Skill') {
+                  $inputObj = Get-PropValue $item 'input'
+                  $rawSkill = Get-PropValue $inputObj 'skill'
+                  if ($null -ne $rawSkill -and -not ($rawSkill -is [bool] -and -not $rawSkill)) { $skillName = [string]$rawSkill }
+                } elseif ($itemType -ceq 'text') {
+                  $text = Get-StringValue (Get-PropValue $item 'text') ''
+                  if ($text.StartsWith($skillPrefix, [System.StringComparison]::Ordinal)) {
+                    $rest = $text.Substring($skillPrefix.Length)
+                    if ($rest.StartsWith(' ')) { $rest = $rest.Substring(1) }
+                    $nl = $rest.IndexOf("`n")
+                    if ($nl -ge 0) { $rest = $rest.Substring(0, $nl) }
+                    if ($rest.EndsWith("`r")) { $rest = $rest.Substring(0, $rest.Length - 1) }
+                    $rest = $rest.Replace('\', '/')
+                    $parts = $rest.Split('/')
+                    if ($parts.Length -gt 0) { $skillName = $parts[$parts.Length - 1] }
+                  }
+                }
+                if (-not [string]::IsNullOrEmpty($skillName)) {
+                  if ($seenSkills.Add($skillName)) { [void]$skillNames.Add($skillName) }
+                }
+              }
             }
           }
-          if (-not [string]::IsNullOrEmpty($skillName)) {
-            if ($seenSkills.Add($skillName)) { [void]$skillNames.Add($skillName) }
-          }
         }
+        $tailLines.Enqueue($line)
+        if ($tailLines.Count -gt $tailLimit) { [void]$tailLines.Dequeue() }
       }
       if ($skillNames.Count -gt 0) {
         $invokedSkills = (($skillNames | ForEach-Object { [string]$_ }) -join ',')
       }
-    } catch { $invokedSkills = '' }
+
+      if ($lineIndex -gt 0) {
+        $tailStartIndex = $lineIndex - $tailLines.Count + 1
+        $startIndex = $tailStartIndex
+        $tailUserIndexes = New-Object System.Collections.ArrayList
+        foreach ($uidx in $userIndexes) {
+          if ([int]$uidx -ge $tailStartIndex) { [void]$tailUserIndexes.Add([int]$uidx) }
+        }
+        if ($tailUserIndexes.Count -gt 5) { $startIndex = [int]$tailUserIndexes[$tailUserIndexes.Count - 5] + 1 }
+        $currentIndex = $tailStartIndex - 1
+        foreach ($line in $tailLines) {
+          $currentIndex++
+          if ($currentIndex -lt $startIndex) { continue }
+          if ($line.Contains($assistantMarker) -and $line.Contains($thinkingMarker)) {
+            $thinkingStatus = 'Thinking'
+            break
+          }
+        }
+      }
+    } catch { }
   }
 
   $hasStdinRates = $false
@@ -467,12 +488,12 @@ function Invoke-Statusline {
         $fivePct = ConvertTo-RoundedInt (Get-PropValue $fiveObj 'utilization')
         if ($null -eq $fivePct) { $fivePct = 0 }
         $fiveResetRaw = Get-PropValue $fiveObj 'resets_at'
-        if ($null -ne $fiveResetRaw) { $fiveResetEpoch = ConvertTo-IsoEpoch ([string]$fiveResetRaw) }
+        if ($null -ne $fiveResetRaw) { $fiveResetEpoch = ConvertTo-IsoEpoch $fiveResetRaw }
         $sevenObj = Get-PropValue $usageObj 'seven_day'
         $sevenPct = ConvertTo-RoundedInt (Get-PropValue $sevenObj 'utilization')
         if ($null -eq $sevenPct) { $sevenPct = 0 }
         $sevenResetRaw = Get-PropValue $sevenObj 'resets_at'
-        if ($null -ne $sevenResetRaw) { $sevenResetEpoch = ConvertTo-IsoEpoch ([string]$sevenResetRaw) }
+        if ($null -ne $sevenResetRaw) { $sevenResetEpoch = ConvertTo-IsoEpoch $sevenResetRaw }
         $extraObj = Get-PropValue $usageObj 'extra_usage'
         $extraEnabled = Test-TrueValue (Get-PropValue $extraObj 'is_enabled')
       }
@@ -517,7 +538,7 @@ function Invoke-Statusline {
   $sessionObj = Get-PropValue $data 'session'
   $sessionStart = Get-PropValue $sessionObj 'start_time'
   if ($null -ne $sessionStart -and [string]$sessionStart -ne '' -and [string]$sessionStart -ne 'null') {
-    $startEpoch = ConvertTo-IsoEpoch ([string]$sessionStart)
+    $startEpoch = ConvertTo-IsoEpoch $sessionStart
     if ($null -ne $startEpoch) {
       $nowEpoch = Get-UnixNow
       $elapsed = [long]$nowEpoch - [long]$startEpoch
@@ -534,8 +555,40 @@ function Invoke-Statusline {
   }
 
   $skipPerms = ''
-  $parentCmd = Get-ParentCommandLine
-  if ($parentCmd.Contains('--dangerously-skip-permissions')) { $skipPerms = $symBolt + '  ' }
+  $sessionIdForCache = Get-StringValue (Get-PropValue $data 'session_id') ''
+  $skipCacheDir = Join-Path ([IO.Path]::GetTempPath()) 'claude'
+  $skipCacheFile = Join-Path $skipCacheDir 'statusline-skip-permissions.json'
+  $skipCacheTtl = 300
+  $nowEpochForCache = Get-UnixNow
+  $skipFlag = $null
+  if (-not [string]::IsNullOrEmpty($sessionIdForCache)) {
+    if (Test-Path -LiteralPath $skipCacheFile -PathType Leaf) {
+      try {
+        $skipCacheObj = ConvertFrom-JsonSafe ([IO.File]::ReadAllText($skipCacheFile))
+        if ($null -ne $skipCacheObj -and [string](Get-PropValue $skipCacheObj 'session') -ceq $sessionIdForCache) {
+          $cachedAt = ConvertTo-EpochNumber (Get-PropValue $skipCacheObj 'time')
+          $cachedSkip = Get-PropValue $skipCacheObj 'skip'
+          if ($null -ne $cachedAt -and ($nowEpochForCache - $cachedAt) -lt $skipCacheTtl -and $null -ne $cachedSkip) {
+            $skipFlag = [bool]$cachedSkip
+          }
+        }
+      } catch { $skipFlag = $null }
+    }
+  }
+  if ($null -eq $skipFlag) {
+    $parentCmd = Get-AncestorCommandLine
+    $skipFlag = $parentCmd.Contains('--dangerously-skip-permissions')
+    if (-not [string]::IsNullOrEmpty($sessionIdForCache)) {
+      try {
+        if (-not (Test-Path -LiteralPath $skipCacheDir -PathType Container)) {
+          New-Item -ItemType Directory -Force -Path $skipCacheDir | Out-Null
+        }
+        $skipCacheJson = ConvertTo-Json -InputObject ([pscustomobject]@{ session = $sessionIdForCache; skip = [bool]$skipFlag; time = $nowEpochForCache }) -Compress
+        [IO.File]::WriteAllText($skipCacheFile, $skipCacheJson, $utf8NoBom)
+      } catch { }
+    }
+  }
+  if ($skipFlag) { $skipPerms = $symBolt + '  ' }
 
   $ccChannel = $env:CC_CHANNEL
   if ($null -eq $ccChannel) { $ccChannel = '' }
