@@ -1,6 +1,8 @@
 param(
   [string]$Source = '',
   [switch]$Uninstall,
+  [switch]$Test,
+  [string]$TestRoot = '',
   [switch]$Help
 )
 
@@ -22,7 +24,16 @@ function Die([string]$Msg) {
   throw [System.Exception]::new($Msg)
 }
 
-if ($env:CLAUDE_CONFIG_DIR) {
+$script:AutoTestRoot = $null
+$TestMode = $Test -or [bool]$TestRoot
+if ($TestMode) {
+  if ($TestRoot) {
+    $ClaudeDir = [IO.Path]::GetFullPath($TestRoot)
+  } else {
+    $ClaudeDir = Join-Path ([IO.Path]::GetTempPath()) ('claude-code-statusline-test-' + [guid]::NewGuid().ToString('N'))
+    $script:AutoTestRoot = $ClaudeDir
+  }
+} elseif ($env:CLAUDE_CONFIG_DIR) {
   $ClaudeDir = [IO.Path]::GetFullPath($env:CLAUDE_CONFIG_DIR)
 } else {
   $ClaudeDir = Join-Path $HOME '.claude'
@@ -318,19 +329,27 @@ function Invoke-Uninstall {
 
 # -- Main ------------------------------------------------
 
-if ($Help) {
-  Write-Host 'Usage (PowerShell in-memory):'
-  Write-Host "  & ([scriptblock]::Create((irm '$REPO_RAW_BASE/install.ps1')))"
-  Write-Host "  & ([scriptblock]::Create((irm '$REPO_RAW_BASE/install.ps1'))) -Uninstall"
-  Write-Host ''
-  Write-Host 'Options:'
-  Write-Host '  -Source <path>  use a local statusline.sh instead of downloading it'
-  Write-Host '  -Uninstall      remove statusLine from settings.json and delete statusline.sh'
-  Write-Host '  -Help           show this help'
-  return
+try {
+  if ($Help) {
+    Write-Host 'Usage (PowerShell in-memory):'
+    Write-Host "  & ([scriptblock]::Create((irm '$REPO_RAW_BASE/install.ps1')))"
+    Write-Host "  & ([scriptblock]::Create((irm '$REPO_RAW_BASE/install.ps1'))) -Uninstall"
+    Write-Host ''
+    Write-Host 'Options:'
+    Write-Host '  -Source <path>   use a local statusline.sh instead of downloading it'
+    Write-Host '  -Uninstall       remove statusLine from settings.json and delete statusline.sh'
+    Write-Host '  -Test            run in an isolated temporary directory'
+    Write-Host '  -TestRoot <dir>  run test mode using the specified isolated directory'
+    Write-Host '  -Help            show this help'
+    return
+  }
+  if ($Uninstall) {
+    Invoke-Uninstall
+    return
+  }
+  Invoke-Install $Source
+} finally {
+  if ($script:AutoTestRoot) {
+    Remove-Item -LiteralPath $script:AutoTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+  }
 }
-if ($Uninstall) {
-  Invoke-Uninstall
-  return
-}
-Invoke-Install $Source
