@@ -8,7 +8,7 @@
 
 ### claude-code-statusline
 
-为 Claude Code 提供信息丰富的单文件状态栏脚本，显示模型、上下文占用、Git 分支、会话时长及用量进度条。详见 [claude-code-statusline 详情](claude-code-statusline/README.md)。
+为 Claude Code 提供信息丰富的单文件 PowerShell 状态栏脚本（无需 Git Bash 或 jq），显示模型、上下文占用、Git 分支、会话时长及用量进度条。详见 [claude-code-statusline 详情](claude-code-statusline/README.md)。
 
 安装：
 
