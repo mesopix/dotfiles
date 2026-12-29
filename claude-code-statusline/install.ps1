@@ -9,14 +9,10 @@ $ErrorActionPreference = 'Stop'
 $REPO_RAW_BASE = 'https://raw.githubusercontent.com/mesopix/dotfiles/main/claude-code-statusline'
 
 $OK = [string][char]0x2713
-$WARN = [string][char]0x26A0
 $COLOR = -not [bool]$env:NO_COLOR
 
 function Write-Ok([string]$Msg) {
   if ($COLOR) { Write-Host "$OK $Msg" -ForegroundColor Green } else { Write-Host "$OK $Msg" }
-}
-function Write-Warn([string]$Msg) {
-  if ($COLOR) { Write-Host "$WARN $Msg" -ForegroundColor Yellow } else { Write-Host "$WARN $Msg" }
 }
 function Die([string]$Msg) {
   throw [System.Exception]::new($Msg)
@@ -32,9 +28,11 @@ if ($env:CLAUDE_CONFIG_DIR) {
 
 $Target = Join-Path $ClaudeDir 'statusline.ps1'
 $SettingsPath = Join-Path $ClaudeDir 'settings.json'
-$StatePath = Join-Path $ClaudeDir '.claude-statusline.state.json'
-$SettingsBackupPath = Join-Path $ClaudeDir '.claude-statusline.settings.bak'
-$TargetBackupPath = Join-Path $ClaudeDir '.claude-statusline.script.bak'
+$LegacyPaths = @(
+  (Join-Path $ClaudeDir '.claude-statusline.state.json'),
+  (Join-Path $ClaudeDir '.claude-statusline.settings.bak'),
+  (Join-Path $ClaudeDir '.claude-statusline.script.bak')
+)
 
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
@@ -85,10 +83,6 @@ function Write-AtomicBytes([string]$Path, [byte[]]$Bytes) {
   }
 }
 
-function Write-AtomicText([string]$Path, [string]$Text) {
-  Write-AtomicBytes $Path ($Utf8NoBom.GetBytes($Text))
-}
-
 function Add-RollbackSnapshot([hashtable]$Rollback, [string]$Path) {
   if (-not $Rollback.ContainsKey($Path)) {
     if (Test-Path -LiteralPath $Path -PathType Leaf) {
@@ -118,6 +112,27 @@ function Invoke-Rollback([hashtable]$Rollback) {
   }
 }
 
+function Remove-LegacyFiles {
+  foreach ($path in $LegacyPaths) {
+    if (Test-Path -LiteralPath $path -PathType Leaf) {
+      try {
+        Remove-Item -LiteralPath $path -Force -ErrorAction Stop
+        Write-Ok "removed legacy installer file: $path"
+      } catch { }
+    }
+  }
+}
+
+function Remove-EmptyClaudeDir {
+  try {
+    if (Test-Path -LiteralPath $ClaudeDir -PathType Container) {
+      if (@(Get-ChildItem -LiteralPath $ClaudeDir -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+        Remove-Item -LiteralPath $ClaudeDir -Force -ErrorAction SilentlyContinue
+      }
+    }
+  } catch { }
+}
+
 # -- JSON helpers ----------------------------------------
 
 function ConvertFrom-JsonStrict([string]$Text, [string]$Label) {
@@ -132,87 +147,27 @@ function ConvertFrom-JsonStrict([string]$Text, [string]$Label) {
   return $parsed
 }
 
+function Read-SettingsObject {
+  if (-not (Test-Path -LiteralPath $SettingsPath -PathType Leaf)) {
+    return [pscustomobject]@{}
+  }
+  $text = [IO.File]::ReadAllText($SettingsPath)
+  if (-not $text -or -not $text.Trim()) {
+    return [pscustomobject]@{}
+  }
+  return (ConvertFrom-JsonStrict $text $SettingsPath)
+}
+
 function Copy-JsonObject($Obj) {
   $json = ConvertTo-Json -InputObject $Obj -Depth 100
   if (-not $json) { return [pscustomobject]@{} }
   return ($json | ConvertFrom-Json)
 }
 
-function Convert-ObjectToComparable($Obj) {
-  $json = ConvertTo-Json -InputObject $Obj -Depth 100
-  if (-not $json) { $json = '{}' }
-  return ($json -replace "`r`n", "`n")
-}
-
-function Read-SettingsFile([string]$Path) {
-  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-    return [pscustomobject]@{
-      Exists = $false
-      RawBytes = $null
-      RawText = ''
-      Object = $null
-    }
-  }
-  $bytes = [IO.File]::ReadAllBytes($Path)
-  $text = [IO.File]::ReadAllText($Path)
-  if (-not $text -or -not $text.Trim()) {
-    $obj = [pscustomobject]@{}
-  } else {
-    $obj = ConvertFrom-JsonStrict $text $Path
-  }
-  return [pscustomobject]@{
-    Exists = $true
-    RawBytes = $bytes
-    RawText = $text
-    Object = $obj
-  }
-}
-
 function Convert-SettingsToText($ConfigObj) {
   $json = ConvertTo-Json -InputObject $ConfigObj -Depth 100
   if (-not $json) { $json = '{}' }
   return (($json -replace "`r`n", "`n") + "`n")
-}
-
-function Convert-StateToText($StateObj) {
-  $json = ConvertTo-Json -InputObject $StateObj -Depth 10
-  return (($json -replace "`r`n", "`n") + "`n")
-}
-
-function Read-StateFile {
-  if (-not (Test-Path -LiteralPath $StatePath -PathType Leaf)) {
-    return $null
-  }
-  $text = [IO.File]::ReadAllText($StatePath)
-  try {
-    $state = $text | ConvertFrom-Json
-  } catch {
-    Die "install state file is not valid JSON: $StatePath ($($_.Exception.Message)); operation cancelled, original files untouched."
-  }
-  if ($null -eq $state -or $state -isnot [pscustomobject]) {
-    Die "install state file is invalid: $StatePath; operation cancelled, original files untouched."
-  }
-  if (-not (Test-HasProperty $state 'version') -or [int](Get-PropValue $state 'version') -ne 1) {
-    Die "install state file has an unsupported version: $StatePath; operation cancelled, original files untouched."
-  }
-  foreach ($name in @('claudeDirExisted', 'settingsExisted', 'hadStatusLine', 'targetExisted')) {
-    if (-not (Test-HasProperty $state $name) -or -not ((Get-PropValue $state $name) -is [bool])) {
-      Die "install state file is missing a required field: $StatePath; operation cancelled, original files untouched."
-    }
-  }
-  if (-not (Test-HasProperty $state 'installedCommand')) {
-    Die "install state file is missing a required field: $StatePath; operation cancelled, original files untouched."
-  }
-  return $state
-}
-
-function Test-StateBackupsPresent($State) {
-  if ((Get-PropValue $State 'settingsExisted') -eq $true -and -not (Test-Path -LiteralPath $SettingsBackupPath -PathType Leaf)) {
-    Die "pre-install settings backup is missing: $SettingsBackupPath; operation cancelled, original files untouched."
-  }
-  if ((Get-PropValue $State 'targetExisted') -eq $true -and -not (Test-Path -LiteralPath $TargetBackupPath -PathType Leaf)) {
-    Die "pre-install script backup is missing: $TargetBackupPath; operation cancelled, original files untouched."
-  }
 }
 
 # -- Download / source -----------------------------------
@@ -324,19 +279,7 @@ function Set-SettingsStatusLine($Settings, [string]$Command) {
 # -- Install ---------------------------------------------
 
 function Invoke-Install([string]$ExplicitPath) {
-  # Validate every input before touching the filesystem.
-  $settingsInfo = Read-SettingsFile $SettingsPath
-  $state = Read-StateFile
-  if ($null -ne $state) {
-    Test-StateBackupsPresent $state
-  } else {
-    if (Test-Path -LiteralPath $SettingsBackupPath -PathType Leaf) {
-      Die "an untracked backup file already exists: $SettingsBackupPath; install cancelled, original files untouched."
-    }
-    if (Test-Path -LiteralPath $TargetBackupPath -PathType Leaf) {
-      Die "an untracked backup file already exists: $TargetBackupPath; install cancelled, original files untouched."
-    }
-  }
+  $settings = Read-SettingsObject
 
   Resolve-Source $ExplicitPath
   $sourceBytes = [byte[]]$script:StatuslineBytes
@@ -345,63 +288,25 @@ function Invoke-Install([string]$ExplicitPath) {
   $powerShellExe = Find-PowerShellExe
   $command = Build-Command $powerShellExe $Target
 
-  $settings = $settingsInfo.Object
-  if ($null -eq $settings) { $settings = [pscustomobject]@{} }
-
-  $targetExists = Test-Path -LiteralPath $Target -PathType Leaf
-  $targetBytes = $null
-  $sameTarget = $false
-  if ($targetExists) {
-    $targetBytes = [IO.File]::ReadAllBytes($Target)
-    $sameTarget = Test-BytesEqual $targetBytes $sourceBytes
-    if (-not $sameTarget) {
-      Write-Warn 'existing statusline.ps1 differs from the install source and will be overwritten; local edits (e.g. API_FALLBACK_ENABLED) will be lost'
-    }
-  }
-
-  $settingsMatches = Test-StatusLineMatches $settings $command
-  if (-not $settingsMatches -and (Test-HasProperty $settings 'statusLine')) {
-    Write-Warn 'existing statusLine config found and will be replaced (pre-install state is preserved in a backup until uninstall)'
-  }
-
-  $settingsChanged = $false
+  $settingsChanged = -not (Test-StatusLineMatches $settings $command)
   $settingsBytes = $null
-  if (-not $settingsMatches) {
+  if ($settingsChanged) {
     $nextSettings = Copy-JsonObject $settings
     Set-SettingsStatusLine $nextSettings $command
-    $settingsChanged = $true
     $settingsBytes = $Utf8NoBom.GetBytes((Convert-SettingsToText $nextSettings))
   }
 
-  $isFirstInstall = ($null -eq $state)
-  $stateChanged = $false
-  $stateText = $null
-  $newState = $null
-  if ($isFirstInstall) {
-    $claudeDirExisted = Test-Path -LiteralPath $ClaudeDir -PathType Container
-    $newState = [pscustomobject]@{
-      version = 1
-      claudeDirExisted = [bool]$claudeDirExisted
-      settingsExisted = [bool]$settingsInfo.Exists
-      hadStatusLine = [bool](Test-HasProperty $settings 'statusLine')
-      targetExisted = [bool]$targetExists
-      installedCommand = $command
-    }
-    $stateChanged = $true
-    $stateText = Convert-StateToText $newState
-  } elseif ([string](Get-PropValue $state 'installedCommand') -cne $command) {
-    $newState = Copy-JsonObject $state
-    Set-PropValue $newState 'installedCommand' $command
-    $stateChanged = $true
-    $stateText = Convert-StateToText $newState
+  $sameTarget = $false
+  if (Test-Path -LiteralPath $Target -PathType Leaf) {
+    $sameTarget = Test-BytesEqual ([IO.File]::ReadAllBytes($Target)) $sourceBytes
   }
 
-  $settingsBackupNeeded = $isFirstInstall -and $settingsInfo.Exists
-  $targetBackupNeeded = $isFirstInstall -and $targetExists
-  $scriptChanged = -not $sameTarget
-  $backupsChanged = $settingsBackupNeeded -or $targetBackupNeeded
+  $legacyFound = $false
+  foreach ($path in $LegacyPaths) {
+    if (Test-Path -LiteralPath $path -PathType Leaf) { $legacyFound = $true }
+  }
 
-  if (-not $scriptChanged -and -not $settingsChanged -and -not $stateChanged -and -not $backupsChanged) {
+  if (-not $settingsChanged -and $sameTarget -and -not $legacyFound) {
     Write-Ok "script already up to date: $Target"
     Write-Ok "settings already up to date, unchanged: $SettingsPath"
     Write-Host ''
@@ -417,21 +322,12 @@ function Invoke-Install([string]$ExplicitPath) {
       $createdClaudeDir = $true
     }
 
-    if ($settingsBackupNeeded) {
-      Add-RollbackSnapshot $rollback $SettingsBackupPath
-      Write-AtomicBytes $SettingsBackupPath $settingsInfo.RawBytes
-    }
-    if ($targetBackupNeeded) {
-      Add-RollbackSnapshot $rollback $TargetBackupPath
-      Write-AtomicBytes $TargetBackupPath $targetBytes
-    }
-
-    if ($scriptChanged) {
+    if ($sameTarget) {
+      Write-Ok "script already up to date: $Target"
+    } else {
       Add-RollbackSnapshot $rollback $Target
       Write-AtomicBytes $Target $sourceBytes
       Write-Ok "installed script: $Target"
-    } else {
-      Write-Ok "script already up to date: $Target"
     }
 
     if ($settingsChanged) {
@@ -441,24 +337,13 @@ function Invoke-Install([string]$ExplicitPath) {
     } else {
       Write-Ok "settings already up to date, unchanged: $SettingsPath"
     }
-
-    if ($stateChanged) {
-      Add-RollbackSnapshot $rollback $StatePath
-      Write-AtomicText $StatePath $stateText
-    }
   } catch {
     Invoke-Rollback $rollback
-    if ($createdClaudeDir) {
-      try {
-        if (Test-Path -LiteralPath $ClaudeDir -PathType Container) {
-          if (@(Get-ChildItem -LiteralPath $ClaudeDir -Force -ErrorAction SilentlyContinue).Count -eq 0) {
-            Remove-Item -LiteralPath $ClaudeDir -Force -ErrorAction SilentlyContinue
-          }
-        }
-      } catch { }
-    }
+    if ($createdClaudeDir) { Remove-EmptyClaudeDir }
     throw
   }
+
+  Remove-LegacyFiles
 
   if ($settingsChanged) {
     Write-Host "  statusLine command: $command"
@@ -470,105 +355,31 @@ function Invoke-Install([string]$ExplicitPath) {
 # -- Uninstall -------------------------------------------
 
 function Invoke-Uninstall {
-  if (-not (Test-Path -LiteralPath $StatePath -PathType Leaf)) {
-    Write-Host "No statusline install state found in $ClaudeDir, nothing to uninstall."
-    return
-  }
-
-  $state = Read-StateFile
-  Test-StateBackupsPresent $state
-
-  $settingsExisted = [bool](Get-PropValue $state 'settingsExisted')
-  $targetExisted = [bool](Get-PropValue $state 'targetExisted')
-  $claudeDirExisted = [bool](Get-PropValue $state 'claudeDirExisted')
-
-  $originalSettingsInfo = $null
-  if ($settingsExisted) {
-    $originalSettingsInfo = Read-SettingsFile $SettingsBackupPath
-    if (-not $originalSettingsInfo.Exists) {
-      Die "pre-install settings backup is missing: $SettingsBackupPath; uninstall cancelled, original files untouched."
-    }
-  }
-
-  $targetBackupBytes = $null
-  if ($targetExisted) {
-    $targetBackupBytes = [IO.File]::ReadAllBytes($TargetBackupPath)
-  }
-
-  $currentSettingsInfo = Read-SettingsFile $SettingsPath
-
   $settingsAction = 'none'
   $settingsOutBytes = $null
-  if ($currentSettingsInfo.Exists) {
-    $currentSettings = $currentSettingsInfo.Object
-    if ($settingsExisted) {
-      $originalSettings = $originalSettingsInfo.Object
-      $originalHasStatusLine = Test-HasProperty $originalSettings 'statusLine'
-      $originalStatusLine = $null
-      if ($originalHasStatusLine) {
-        $originalStatusLine = Get-PropValue $originalSettings 'statusLine'
-      }
-
-      $currentNoStatusLine = Copy-JsonObject $currentSettings
-      if (Test-HasProperty $currentNoStatusLine 'statusLine') {
-        $currentNoStatusLine.PSObject.Properties.Remove('statusLine')
-      }
-      $originalNoStatusLine = Copy-JsonObject $originalSettings
-      if (Test-HasProperty $originalNoStatusLine 'statusLine') {
-        $originalNoStatusLine.PSObject.Properties.Remove('statusLine')
-      }
-      $sameUnrelated = ((Convert-ObjectToComparable $currentNoStatusLine) -ceq (Convert-ObjectToComparable $originalNoStatusLine))
-
-      if ($sameUnrelated) {
-        if (-not (Test-BytesEqual $currentSettingsInfo.RawBytes $originalSettingsInfo.RawBytes)) {
-          $settingsAction = 'write'
-          $settingsOutBytes = $originalSettingsInfo.RawBytes
-        }
-      } else {
-        $nextSettings = Copy-JsonObject $currentSettings
-        if ($originalHasStatusLine) {
-          Set-PropValue $nextSettings 'statusLine' $originalStatusLine
-        } elseif (Test-HasProperty $nextSettings 'statusLine') {
-          $nextSettings.PSObject.Properties.Remove('statusLine')
-        }
-        if ((Convert-ObjectToComparable $nextSettings) -cne (Convert-ObjectToComparable $currentSettings)) {
-          $settingsAction = 'write'
-          $settingsOutBytes = $Utf8NoBom.GetBytes((Convert-SettingsToText $nextSettings))
-        }
-      }
-    } else {
-      if (Test-HasProperty $currentSettings 'statusLine') {
-        $nextSettings = Copy-JsonObject $currentSettings
-        $nextSettings.PSObject.Properties.Remove('statusLine')
-        if (@($nextSettings.PSObject.Properties).Count -eq 0) {
-          $settingsAction = 'delete'
-        } else {
-          $settingsAction = 'write'
-          $settingsOutBytes = $Utf8NoBom.GetBytes((Convert-SettingsToText $nextSettings))
-        }
-      } elseif ($currentSettingsInfo.RawText.Trim() -eq '' -or @($currentSettings.PSObject.Properties).Count -eq 0) {
+  if (Test-Path -LiteralPath $SettingsPath -PathType Leaf) {
+    $settings = Read-SettingsObject
+    if (Test-HasProperty $settings 'statusLine') {
+      $nextSettings = Copy-JsonObject $settings
+      $nextSettings.PSObject.Properties.Remove('statusLine')
+      if (@($nextSettings.PSObject.Properties).Count -eq 0) {
         $settingsAction = 'delete'
+      } else {
+        $settingsAction = 'write'
+        $settingsOutBytes = $Utf8NoBom.GetBytes((Convert-SettingsToText $nextSettings))
       }
     }
-  } elseif ($settingsExisted) {
-    $settingsAction = 'write'
-    $settingsOutBytes = $originalSettingsInfo.RawBytes
   }
 
-  $targetAction = 'none'
-  $targetOutBytes = $null
-  if ($targetExisted) {
-    $currentTargetExists = Test-Path -LiteralPath $Target -PathType Leaf
-    $sameTarget = $false
-    if ($currentTargetExists) {
-      $sameTarget = Test-BytesEqual ([IO.File]::ReadAllBytes($Target)) $targetBackupBytes
-    }
-    if (-not $sameTarget) {
-      $targetAction = 'write'
-      $targetOutBytes = $targetBackupBytes
-    }
-  } elseif (Test-Path -LiteralPath $Target -PathType Leaf) {
-    $targetAction = 'delete'
+  $targetExists = Test-Path -LiteralPath $Target -PathType Leaf
+  $legacyFound = $false
+  foreach ($path in $LegacyPaths) {
+    if (Test-Path -LiteralPath $path -PathType Leaf) { $legacyFound = $true }
+  }
+
+  if ($settingsAction -eq 'none' -and -not $targetExists -and -not $legacyFound) {
+    Write-Host "Nothing to uninstall in $ClaudeDir."
+    return
   }
 
   $rollback = @{}
@@ -576,62 +387,25 @@ function Invoke-Uninstall {
     if ($settingsAction -eq 'write') {
       Add-RollbackSnapshot $rollback $SettingsPath
       Write-AtomicBytes $SettingsPath $settingsOutBytes
-      if ($settingsExisted) {
-        Write-Ok "restored settings: $SettingsPath"
-      } else {
-        Write-Ok "removed statusLine from $SettingsPath (kept other settings)"
-      }
+      Write-Ok "removed statusLine from $SettingsPath (kept other settings)"
     } elseif ($settingsAction -eq 'delete') {
       Add-RollbackSnapshot $rollback $SettingsPath
       Remove-Item -LiteralPath $SettingsPath -Force -ErrorAction Stop
       Write-Ok "deleted settings: $SettingsPath"
-    } elseif ($currentSettingsInfo.Exists) {
-      if ($settingsExisted) {
-        Write-Ok "settings unchanged: $SettingsPath"
-      } else {
-        Write-Ok "statusLine already absent from $SettingsPath"
-      }
-    } else {
-      Write-Host "No $SettingsPath found, skipped."
     }
 
-    if ($targetAction -eq 'write') {
-      Add-RollbackSnapshot $rollback $Target
-      Write-AtomicBytes $Target $targetOutBytes
-      Write-Ok "restored script: $Target"
-    } elseif ($targetAction -eq 'delete') {
+    if ($targetExists) {
       Add-RollbackSnapshot $rollback $Target
       Remove-Item -LiteralPath $Target -Force -ErrorAction Stop
       Write-Ok "deleted $Target"
-    } else {
-      Write-Host "No $Target changes needed."
-    }
-
-    Add-RollbackSnapshot $rollback $StatePath
-    Remove-Item -LiteralPath $StatePath -Force -ErrorAction Stop
-
-    if ($settingsExisted -and (Test-Path -LiteralPath $SettingsBackupPath -PathType Leaf)) {
-      Add-RollbackSnapshot $rollback $SettingsBackupPath
-      Remove-Item -LiteralPath $SettingsBackupPath -Force -ErrorAction Stop
-    }
-    if ($targetExisted -and (Test-Path -LiteralPath $TargetBackupPath -PathType Leaf)) {
-      Add-RollbackSnapshot $rollback $TargetBackupPath
-      Remove-Item -LiteralPath $TargetBackupPath -Force -ErrorAction Stop
     }
   } catch {
     Invoke-Rollback $rollback
     throw
   }
 
-  if (-not $claudeDirExisted) {
-    try {
-      if (Test-Path -LiteralPath $ClaudeDir -PathType Container) {
-        if (@(Get-ChildItem -LiteralPath $ClaudeDir -Force -ErrorAction SilentlyContinue).Count -eq 0) {
-          Remove-Item -LiteralPath $ClaudeDir -Force -ErrorAction SilentlyContinue
-        }
-      }
-    } catch { }
-  }
+  Remove-LegacyFiles
+  Remove-EmptyClaudeDir
 
   Write-Ok 'Uninstall complete. Restart Claude Code to restore the default statusline.'
 }
@@ -645,7 +419,7 @@ if ($Help) {
   Write-Host ''
   Write-Host 'Options:'
   Write-Host '  -Source <path>   use a local statusline.ps1 instead of downloading it'
-  Write-Host '  -Uninstall       restore pre-install statusLine, remove statusline.ps1 and installer state'
+  Write-Host '  -Uninstall       remove statusline.ps1 and the statusLine entry from settings.json'
   Write-Host '  -Help            show this help'
   return
 }
