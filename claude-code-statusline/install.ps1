@@ -226,34 +226,22 @@ function Test-PowerShellSyntax([byte[]]$Bytes) {
 
 # -- Command and settings helpers ------------------------
 
-function Find-PowerShellExe {
+function Find-PowerShellCommand {
   $pwshCmd = Get-Command 'pwsh.exe' -ErrorAction SilentlyContinue
   if ($pwshCmd) {
     $p = $pwshCmd.Source
     if (-not $p) { $p = $pwshCmd.Path }
-    if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) { return $p }
+    if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) { return 'pwsh' }
   }
-  $systemDir = $env:SystemRoot
-  if (-not $systemDir) { $systemDir = $env:windir }
-  if ($systemDir) {
-    $candidate = Join-Path $systemDir 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
-  }
-  $cmd = Get-Command 'powershell.exe' -ErrorAction SilentlyContinue
-  if ($cmd) {
-    $p = $cmd.Source
-    if (-not $p) { $p = $cmd.Path }
-    if ($p) { return $p }
-  }
-  return 'powershell.exe'
+  return 'powershell'
 }
 
 function Convert-ToWinPath([string]$Value) {
   return ($Value -replace '\\', '/')
 }
 
-function Build-Command([string]$PowerShellPath, [string]$ScriptPath) {
-  return '"' + (Convert-ToWinPath $PowerShellPath) + '" -NoProfile -ExecutionPolicy Bypass -File "' + (Convert-ToWinPath $ScriptPath) + '"'
+function Build-Command([string]$PowerShellCommand, [string]$ScriptPath) {
+  return $PowerShellCommand + ' -NoProfile -ExecutionPolicy Bypass -File "' + (Convert-ToWinPath $ScriptPath) + '"'
 }
 
 function Test-StatusLineMatches($Settings, [string]$Command) {
@@ -285,8 +273,8 @@ function Invoke-Install([string]$ExplicitPath) {
   $sourceBytes = [byte[]]$script:StatuslineBytes
   Test-PowerShellSyntax $sourceBytes
 
-  $powerShellExe = Find-PowerShellExe
-  $command = Build-Command $powerShellExe $Target
+  $powerShellCommand = Find-PowerShellCommand
+  $command = Build-Command $powerShellCommand $Target
 
   $settingsChanged = -not (Test-StatusLineMatches $settings $command)
   $settingsBytes = $null
