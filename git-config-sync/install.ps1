@@ -1,8 +1,6 @@
 param(
   [string]$Source = '',
   [switch]$Uninstall,
-  [switch]$Test,
-  [string]$TestRoot = '',
   [switch]$Help
 )
 
@@ -31,26 +29,10 @@ function Die([string]$Msg) {
   throw [System.Exception]::new($Msg)
 }
 
-$script:AutoTestRoot = $null
-$TestMode = $Test -or [bool]$TestRoot
-$HomeDir = $null
-$GlobalConfigPath = $null
-if ($TestMode) {
-  if ($TestRoot) {
-    $TestBase = [IO.Path]::GetFullPath($TestRoot)
-  } else {
-    $TestBase = Join-Path ([IO.Path]::GetTempPath()) ('git-config-sync-test-' + [guid]::NewGuid().ToString('N'))
-    $script:AutoTestRoot = $TestBase
-  }
-  $MANAGED_DIR = Join-Path (Join-Path $TestBase 'appdata') $TOOL_NAME
-  $HomeDir = Join-Path $TestBase 'home'
-  $GlobalConfigPath = Join-Path $HomeDir '.gitconfig'
-} else {
-  if (-not $env:APPDATA) {
-    Die 'Environment variable APPDATA is not set; cannot determine the user config directory'
-  }
-  $MANAGED_DIR = Join-Path $env:APPDATA $TOOL_NAME
+if (-not $env:APPDATA) {
+  Die 'Environment variable APPDATA is not set; cannot determine the user config directory'
 }
+$MANAGED_DIR = Join-Path $env:APPDATA $TOOL_NAME
 $MANAGED = Join-Path $MANAGED_DIR 'gitconfig'
 # git stores include.path verbatim; forward slashes work on every platform.
 $MANAGED_INCLUDE = $MANAGED -replace '\\', '/'
@@ -78,23 +60,8 @@ function Invoke-Git([string[]]$GitArgs) {
   return [pscustomobject]@{ Status = $status; Output = $out }
 }
 
-function Get-GlobalConfigArgs {
-  if ($TestMode) {
-    return @('config', '--file', $GlobalConfigPath)
-  }
-  return @('config', '--global')
-}
-
 function Invoke-GitConfig([string[]]$ConfigArgs) {
-  $prefix = Get-GlobalConfigArgs
-  $fullArgs = $prefix + $ConfigArgs
-  return Invoke-Git $fullArgs
-}
-
-function Initialize-TestDirs {
-  if ($TestMode) {
-    New-Item -ItemType Directory -Force -Path $HomeDir | Out-Null
-  }
+  return Invoke-Git (@('config', '--global') + $ConfigArgs)
 }
 
 # Existing include.path values (empty when the key is absent, exit code 1).
@@ -225,7 +192,6 @@ function Resolve-Source([string]$ExplicitPath) {
 
 function Do-Install([string]$ExplicitPath) {
   Require-Git
-  Initialize-TestDirs
   Resolve-Source $ExplicitPath
   $sourceBytes = [byte[]]$script:SourceBytes
   $fileChanged = Install-Managed $sourceBytes
@@ -247,7 +213,6 @@ function Do-Install([string]$ExplicitPath) {
 
 function Do-Uninstall {
   Require-Git
-  Initialize-TestDirs
   $changed = $false
   $found = @(Get-IncludePaths | Where-Object { Same-Path $_ $MANAGED_INCLUDE })
   if ($found.Count -gt 0) {
@@ -272,27 +237,19 @@ function Do-Uninstall {
 
 # -- Main ------------------------------------------------
 
-try {
-  if ($Help) {
-    Write-Host 'Usage (PowerShell in-memory):'
-    Write-Host "  & ([scriptblock]::Create((irm '$REPO_RAW_BASE/install.ps1')))"
-    Write-Host "  & ([scriptblock]::Create((irm '$REPO_RAW_BASE/install.ps1'))) -Uninstall"
-    Write-Host ''
-    Write-Host 'Options:'
-    Write-Host '  -Source <path>   use a local gitconfig instead of downloading it'
-    Write-Host '  -Uninstall       remove the managed include.path entry and delete the managed file'
-    Write-Host '  -Test            run in an isolated temporary directory'
-    Write-Host '  -TestRoot <dir>  run test mode using the specified isolated directory'
-    Write-Host '  -Help            show this help'
-    return
-  }
-  if ($Uninstall) {
-    Do-Uninstall
-    return
-  }
-  Do-Install $Source
-} finally {
-  if ($script:AutoTestRoot) {
-    Remove-Item -LiteralPath $script:AutoTestRoot -Recurse -Force -ErrorAction SilentlyContinue
-  }
+if ($Help) {
+  Write-Host 'Usage (PowerShell in-memory):'
+  Write-Host "  iex (irm '$REPO_RAW_BASE/install.ps1')"
+  Write-Host "  iex (irm '$REPO_RAW_BASE/uninstall.ps1')"
+  Write-Host ''
+  Write-Host 'Options:'
+  Write-Host '  -Source <path>   use a local gitconfig instead of downloading it'
+  Write-Host '  -Uninstall       remove the managed include.path entry and delete the managed file'
+  Write-Host '  -Help            show this help'
+  return
 }
+if ($Uninstall) {
+  Do-Uninstall
+  return
+}
+Do-Install $Source
