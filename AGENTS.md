@@ -9,7 +9,8 @@
 
 ## README 命令要求
 
-每个工具的 README 必须同时提供以下 2 条 PowerShell 命令（install / uninstall），不提供 CMD 命令或本地 clone 执行命令：
+- 顶层 `README.md` 必须为每个工具同时提供以下 2 条 PowerShell 命令（install / uninstall），不提供 CMD 命令或本地 clone 执行命令。
+- 子项目 `README.md` 只描述功能，不重复安装/卸载命令，也不提供手动安装步骤。
 
 PowerShell install：
 

@@ -18,58 +18,11 @@ weekly  ●○○○○○○○○○  11% ⟳ aug 25, 9:00am
 
 ## 依赖
 
-| 依赖 | 用途 | 安装 |
+| 依赖 | 用途 | 获取方式 |
 |---|---|---|
 | bash | 运行脚本 | 安装 [Git for Windows](https://git-scm.com/download/win) 即自带 Git Bash |
 | jq | 解析 stdin JSON | `winget install jqlang.jq` |
 | git | 显示分支与脏标记（可选） | — |
-| PowerShell 5.1+ | 运行一键安装器 | Windows 自带 |
-
-## 安装
-
-### 一键安装（推荐）
-
-安装器是 [`install.ps1`](install.ps1)，兼容 Windows PowerShell 5.1。下面的命令会从 GitHub 下载安装器到内存并直接执行，不会在当前目录或 `%TEMP%` 留下安装脚本文件。
-
-**安装**：
-
-```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/mesopix/dotfiles/main/claude-code-statusline/install.ps1')))
-```
-
-**卸载**：
-
-```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/mesopix/dotfiles/main/claude-code-statusline/install.ps1'))) -Uninstall
-```
-
-安装器会自动完成：
-
-1. 从 GitHub 下载最新版 `statusline.sh` 并写入 `%USERPROFILE%\.claude\statusline.sh`（设置了 `CLAUDE_CONFIG_DIR` 环境变量时装入该目录）；
-2. 把 `statusLine` 字段合并进 `settings.json`——保留所有其他配置，改动前自动备份为 `settings.json.bak`；自动探测 Git Bash 并写入绝对路径，无需手动改用户名；JSON 损坏时会中止且不改动原文件；
-3. 检查 bash / jq 依赖并做语法自检，缺失时给出对应的 `winget` 安装命令。
-
-重复执行安装是安全的：内容没有变化时不写文件、不刷新备份；已存在的 `statusline.sh` 若与安装源不同（例如你改过 `API_FALLBACK_ENABLED`），覆盖前会有明确提示。
-
-卸载会从 `settings.json` 中移除 `statusLine` 字段（移除前备份为 `settings.json.bak`）并删除 `statusline.sh`。
-
-安装完成后重启 Claude Code（或在会话中运行 `/statusline`）即可生效。
-
-### 手动安装
-
-1. 把 `statusline.sh` 复制到 `%USERPROFILE%\.claude\statusline.sh`。
-2. 在 `%USERPROFILE%\.claude\settings.json` 中加入 `statusLine` 字段（把 `yourname` 换成你的用户名）：
-
-```json
-{
-  "statusLine": {
-    "type": "command",
-    "command": "\"C:/Program Files/Git/bin/bash.exe\" \"C:/Users/yourname/.claude/statusline.sh\""
-  }
-}
-```
-
-3. 重启 Claude Code（或运行 `/statusline` 检查）即可生效。
 
 ## 可选项
 
