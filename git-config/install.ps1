@@ -6,8 +6,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$REPO_RAW_BASE = 'https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync'
-$TOOL_NAME = 'git-config-sync'
+$REPO_RAW_BASE = 'https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config'
+$TOOL_NAME = 'git-config'
 
 $OK = [string][char]0x2713
 $WARN = [string][char]0x26A0
@@ -175,7 +175,7 @@ function Resolve-Source([string]$ExplicitPath) {
   } catch { }
   try {
     $wc = New-Object System.Net.WebClient
-    $wc.Headers.Add('User-Agent', 'git-config-sync-installer')
+    $wc.Headers.Add('User-Agent', 'git-config-installer')
     try {
       $script:SourceBytes = $wc.DownloadData($url)
     } finally {
