@@ -9,62 +9,49 @@
 | 依赖 | 用途 | 安装 |
 |---|---|---|
 | git | 写入全局配置、校验语法 | [git-scm.com/downloads](https://git-scm.com/downloads) |
-| cmd + curl.exe | 安装器运行环境 | Windows 自带（Win10 1803+） |
+| PowerShell 5.1+ | 运行安装器 | Windows 自带 |
 
-安装器是纯 cmd 脚本 [`install.cmd`](install.cmd)，只依赖 Windows 自带的 `cmd.exe`、`curl.exe` 和 git，不需要 PowerShell 或 Node.js。
+安装器是 PowerShell 脚本 [`install.ps1`](install.ps1)，兼容 Windows PowerShell 5.1，只依赖 PowerShell 和 git。
 
 ## 安装
 
-**CMD**：
+### 一键安装（推荐）
 
-```cmd
-curl.exe -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.cmd -o install.cmd && install.cmd
-```
+下面的命令会从 GitHub 下载安装器到内存并直接执行，不会在当前目录或 `%TEMP%` 留下安装脚本文件。
 
-**PowerShell**：
+**安装**：
 
 ```powershell
-curl.exe -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.cmd -o install.cmd; .\install.cmd
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.ps1')))
 ```
 
-安装脚本会临时下载到当前目录，成功后自动删除；失败则保留，修复后可直接重跑 `install.cmd`，无需重新下载。
+**卸载**：
 
-也可以 clone 仓库后在仓库根目录从本地文件安装（无需联网）：
-
-```cmd
-git-config-sync\install.cmd git-config-sync\config\gitconfig
+```powershell
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.ps1'))) -Uninstall
 ```
 
 安装器会自动完成：
 
-1. 把 `config/gitconfig` 复制到 `%APPDATA%\git-config-sync\gitconfig`。写入前先用 git 校验语法，经临时文件 + 改名原子更新，非法配置不会破坏已安装的版本；
+1. 从 GitHub 下载 `config/gitconfig` 并写入 `%APPDATA%\git-config-sync\gitconfig`。写入前先用 git 校验语法，经临时文件 + 改名原子更新，非法配置不会破坏已安装的版本；
 2. 在 `%USERPROFILE%\.gitconfig` 中追加一条 `include.path` 指向托管文件——全部通过 `git config` 完成，不会触碰文件里的其他配置；
 3. 依赖检查：git 缺失时给出安装链接。
 
 重复执行安装是安全的：托管配置内容没有变化时不写文件；`include.path` 已存在时不重复添加；重复条目会自动合并为一条。没有任何改动时只输出一行 `Already up to date — nothing to do.`，不会让人误以为失败。
 
-**卸载**：
-
-- clone 仓库后执行：`git-config-sync\install.cmd -u`
-- 或临时下载执行：
-
-```cmd
-curl.exe -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.cmd -o install.cmd && install.cmd -u
-```
-
-（只移除指向托管文件的 `include.path` 条目并删除托管文件，其他全局配置与其他 `include.path` 条目均不受影响。）
+卸载只移除指向托管文件的 `include.path` 条目并删除托管文件，其他全局配置与其他 `include.path` 条目均不受影响。
 
 ### 手动安装
 
 1. 把 `config/gitconfig` 复制到 `%APPDATA%\git-config-sync\gitconfig`。
 2. 执行（把路径换成上一步的绝对路径）：
 
-```cmd
+```powershell
 git config --global --add include.path "C:/Users/yourname/AppData/Roaming/git-config-sync/gitconfig"
 ```
 
 ## 修改配置
 
-编辑 [`config/gitconfig`](config/gitconfig) 后在仓库根目录执行 `git-config-sync\install.cmd git-config-sync\config\gitconfig` 即可同步到本机，无需 push；push 后重新执行安装命令则从 GitHub 拉取最新配置。
+编辑 [`config/gitconfig`](config/gitconfig) 后 push 到 GitHub，再重新执行上面的 PowerShell 安装命令即可同步到本机。
 
-> 旧版安装器的托管路径与 `include.path` 写法与现在完全一致，装过的机器直接重跑 `install.cmd` 即可无缝切换，无需先卸载。
+> 旧版安装器的托管路径与 `include.path` 写法与现在完全一致，装过的机器直接重跑安装器即可无缝切换，无需先卸载。
