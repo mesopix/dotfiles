@@ -165,7 +165,7 @@ function Resolve-Source([string]$ExplicitPath) {
     $script:SourceBytes = [IO.File]::ReadAllBytes($resolved)
     return
   }
-  $url = "$REPO_RAW_BASE/config/gitconfig"
+  $url = "$REPO_RAW_BASE/gitconfig"
   try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
   } catch { }
@@ -178,10 +178,10 @@ function Resolve-Source([string]$ExplicitPath) {
       $wc.Dispose()
     }
   } catch {
-    $hint = 'if the network is unavailable, download config/gitconfig manually and invoke install.ps1 with -Source C:\path\to\gitconfig'
+    $hint = 'if the network is unavailable, download gitconfig manually and invoke install.ps1 with -Source C:\path\to\gitconfig'
     Die "download failed: $url`n$hint"
   }
-  Notice-Ok 'fetched config/gitconfig from GitHub'
+  Notice-Ok 'fetched gitconfig from GitHub'
 }
 
 # -- Install ---------------------------------------------

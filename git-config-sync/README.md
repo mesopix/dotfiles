@@ -1,6 +1,6 @@
 # git-config-sync
 
-把仓库中维护的 [`config/gitconfig`](config/gitconfig) 同步到当前用户的全局 Git 配置：安装器把文件复制到 `%APPDATA%\git-config-sync\gitconfig`，并在全局配置中追加一条指向它的 `include.path`。
+把仓库中维护的 [`gitconfig`](gitconfig) 同步到当前用户的全局 Git 配置：安装器把文件复制到 `%APPDATA%\git-config-sync\gitconfig`，并在全局配置中追加一条指向它的 `include.path`。
 
 因此，托管配置会覆盖之前定义的同名全局配置，但不影响仓库级配置和命令行 `-c` 配置；你已有的其他全局配置不会被修改或删除。
 
@@ -33,7 +33,7 @@
 
 安装器会自动完成：
 
-1. 从 GitHub 下载 `config/gitconfig` 并写入 `%APPDATA%\git-config-sync\gitconfig`。写入前先用 git 校验语法，经临时文件 + 改名原子更新，非法配置不会破坏已安装的版本；
+1. 从 GitHub 下载 `gitconfig` 并写入 `%APPDATA%\git-config-sync\gitconfig`。写入前先用 git 校验语法，经临时文件 + 改名原子更新，非法配置不会破坏已安装的版本；
 2. 在 `%USERPROFILE%\.gitconfig` 中追加一条 `include.path` 指向托管文件——全部通过 `git config` 完成，不会触碰文件里的其他配置；
 3. 依赖检查：git 缺失时给出安装链接。
 
@@ -43,7 +43,7 @@
 
 ### 手动安装
 
-1. 把 `config/gitconfig` 复制到 `%APPDATA%\git-config-sync\gitconfig`。
+1. 把 `gitconfig` 复制到 `%APPDATA%\git-config-sync\gitconfig`。
 2. 执行（把路径换成上一步的绝对路径）：
 
 ```powershell
@@ -52,6 +52,6 @@ git config --global --add include.path "C:/Users/yourname/AppData/Roaming/git-co
 
 ## 修改配置
 
-编辑 [`config/gitconfig`](config/gitconfig) 后 push 到 GitHub，再重新执行上面的 PowerShell 安装命令即可同步到本机。
+编辑 [`gitconfig`](gitconfig) 后 push 到 GitHub，再重新执行上面的 PowerShell 安装命令即可同步到本机。
 
 > 旧版安装器的托管路径与 `include.path` 写法与现在完全一致，装过的机器直接重跑安装器即可无缝切换，无需先卸载。
