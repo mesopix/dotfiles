@@ -14,7 +14,8 @@ set "REPO_RAW_BASE=https://raw.githubusercontent.com/mesopix/dotfiles/main/git-c
 set "TOOL_NAME=git-config-sync"
 
 rem remember the console codepage so it can be restored on exit
-for /f "tokens=2 delims=: " %%c in ('chcp') do set "OLDCP=%%c"
+for /f "tokens=2 delims=:" %%c in ('chcp') do set "OLDCP=%%c"
+if defined OLDCP set "OLDCP=!OLDCP: =!"
 
 rem ANSI colors (Win10+ consoles); disabled when NO_COLOR is set
 for /f %%e in ('echo prompt $E ^| cmd') do set "ESC=%%e"
@@ -104,14 +105,11 @@ set "s=!s:\=/!"
 set "s=!s:.=\.!"
 set "s=!s:^=\^!"
 set "s=!s:$=\$!"
-set "s=!s:*=\*!"
 set "s=!s:+= \+!"
-set "s=!s:?=\?!"
 set "s=!s:(=\(!"
 set "s=!s:)=\)!"
 set "s=!s:{=\{!"
 set "s=!s:}=\}!"
-set "s=!s:|= \|!"
 set "s=!s:[=\[!"
 set "s=!s:]=\]!"
 set "PATTERN=!s!"
@@ -238,8 +236,8 @@ if not "%COUNT%"=="0" call :notice_warn "found %COUNT% duplicate include.path en
 call :escape_regex "%MANAGED_INCLUDE%"
 set "PATTERN=!PATTERN:/=[\/]!"
 git config --global --unset-all include.path "^!PATTERN!$" >nul 2>&1
-set "RC=%errorlevel%"
-if not "%RC%"=="0" if not "%RC%"=="5" (
+set "RC=!errorlevel!"
+if not "!RC!"=="0" if not "!RC!"=="5" (
   echo %RED%Error: unable to update global include.path%RESET% 1>&2
   exit /b 1
 )
@@ -269,8 +267,8 @@ if "%FOUND%"=="1" (
   call :escape_regex "%MANAGED_INCLUDE%"
   set "PATTERN=!PATTERN:/=[\/]!"
   git config --global --unset-all include.path "^!PATTERN!$" >nul 2>&1
-  set "RC=%errorlevel%"
-  if not "%RC%"=="0" if not "%RC%"=="5" (
+  set "RC=!errorlevel!"
+  if not "!RC!"=="0" if not "!RC!"=="5" (
     echo %RED%Error: unable to update global include.path%RESET% 1>&2
     exit /b 1
   )
@@ -303,5 +301,5 @@ if "%1"=="1" if defined DOWNLOADED_SELF if exist "%DOWNLOADED_SELF%" (
 )
 if exist "%NOTICEFILE%" del "%NOTICEFILE%" >nul 2>&1
 if exist "%DL_OUT%" del "%DL_OUT%" >nul 2>&1
-if defined OLDCP chcp %OLDCP% >nul
+if defined OLDCP chcp !OLDCP! >nul
 exit /b %1

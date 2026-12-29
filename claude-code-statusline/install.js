@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 /**
- * ccstatusline one-click installer / uninstaller.
- * Cross-platform: Windows / macOS / Linux — only requires Node.js (which
- * Claude Code itself depends on, so it is always present).
+ * ccstatusline Windows installer / uninstaller.
+ * Only requires Node.js (which Claude Code itself depends on, so it is
+ * always present).
  *
  * Usage:
  *   node install.js                          install from a cloned repo (reads statusline.sh beside it)
- *   node install.js /path/to/statusline.sh   install from a local file
- *   curl -fsSL <url> | node                  remote install (downloads statusline.sh from GitHub)
+ *   node install.js C:\path\to\statusline.sh install from a local file
  *   node install.js --uninstall              remove statusLine config and the installed script
  */
 'use strict';
@@ -20,8 +19,6 @@ const { spawnSync } = require('child_process');
 
 const REPO_RAW_BASE = 'https://raw.githubusercontent.com/mesopix/dotfiles/main/claude-code-statusline';
 
-const IS_WINDOWS = process.platform === 'win32';
-
 // Respect Claude Code's custom config dir when set.
 const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR
   ? path.resolve(process.env.CLAUDE_CONFIG_DIR)
@@ -31,7 +28,7 @@ const SETTINGS = path.join(CLAUDE_DIR, 'settings.json');
 
 const USAGE = `用法：
   node install.js                          在仓库目录内安装（读取旁边的 statusline.sh）
-  node install.js /path/to/statusline.sh   从本地文件安装
+  node install.js C:\\path\\to\\statusline.sh   从本地文件安装
   node install.js --uninstall              卸载（移除 statusLine 配置并删除脚本）`;
 
 // Colors: only when writing to a terminal (and NO_COLOR is unset), so
@@ -46,23 +43,21 @@ const ERR = colorFor(process.stderr);
 function ok(msg) { console.log(`${OUT.green}✓ ${msg}${OUT.reset}`); }
 function warn(msg) { console.log(`${OUT.yellow}⚠ ${msg}${OUT.reset}`); }
 
-// The Windows flow "curl.exe -o install.js && node install.js" is the only
-// mode that leaves install.js on disk (curl | node piping never writes a
-// file). Detect that lone downloaded copy — but never one inside a repo.
+// The "curl.exe -o install.js && node install.js" flow is the only mode
+// that leaves install.js on disk. Detect that lone downloaded copy — but
+// never one inside a repo clone.
 const DOWNLOADED_SELF = (() => {
   const self = process.argv[1];
-  if (!self) return null; // piped via stdin
+  if (!self) return null;
   const resolved = path.resolve(self);
   if (path.basename(resolved).toLowerCase() !== 'install.js') return null;
-  // Compare real paths: argv[1] and cwd may differ by symlinks (/var vs
-  // /private/var on macOS) even when they denote the same directory.
   let dir;
   try {
     dir = fs.realpathSync(path.dirname(resolved));
   } catch (e) {
     return null;
   }
-  if (dir !== fs.realpathSync(process.cwd())) return null;
+  if (dir.toLowerCase() !== fs.realpathSync(process.cwd()).toLowerCase()) return null;
   if (fs.existsSync(path.join(dir, 'statusline.sh'))) return null; // repo clone
   if (fs.existsSync(path.join(dir, '.git'))) return null; // repo clone
   return resolved;
@@ -111,24 +106,24 @@ function download(url, redirectsLeft) {
 }
 
 // ── Locate bash ─────────────────────────────────────────
-// Windows: prefer Git Bash's canonical locations first — `where bash` often
-// returns C:\Windows\System32\bash.exe, which is the WSL launcher, not Git Bash.
+// Prefer Git Bash's canonical locations first — `where bash` often returns
+// C:\Windows\System32\bash.exe, which is the WSL launcher, not Git Bash.
 function findBash() {
-  if (IS_WINDOWS) {
-    const candidates = [
-      'C:/Program Files/Git/bin/bash.exe',
-      'C:/Program Files (x86)/Git/bin/bash.exe',
-    ];
-    for (const c of candidates) {
-      if (fs.existsSync(c)) return c;
-    }
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const candidates = [
+    'C:/Program Files/Git/bin/bash.exe',
+    'C:/Program Files (x86)/Git/bin/bash.exe',
+    path.join(localAppData, 'Programs', 'Git', 'bin', 'bash.exe'),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
   }
-  const which = spawnSync(IS_WINDOWS ? 'where' : 'which', ['bash'], { encoding: 'utf8' });
+  const which = spawnSync('where', ['bash'], { encoding: 'utf8' });
   if (which.status === 0) {
     for (const line of which.stdout.trim().split(/\r?\n/)) {
       const p = line.trim();
       if (!p) continue;
-      if (IS_WINDOWS && /system32/i.test(p)) continue; // WSL launcher, skip
+      if (/system32/i.test(p)) continue; // WSL launcher, skip
       return p;
     }
   }
@@ -141,19 +136,16 @@ function toWinPath(p) {
 
 // ── statusLine command written into settings.json ───────
 function buildCommand(bashPath) {
-  if (IS_WINDOWS) {
-    if (bashPath) return `"${toWinPath(bashPath)}" "${toWinPath(TARGET)}"`;
-    warn('未找到 Git Bash（bash.exe），暂以裸 bash 命令写入。状态栏若不显示，请安装 Git for Windows 后重跑安装：');
-    warn('  https://git-scm.com/download/win');
-    return `bash "${toWinPath(TARGET)}"`;
-  }
-  return `bash "${TARGET}"`;
+  if (bashPath) return `"${toWinPath(bashPath)}" "${toWinPath(TARGET)}"`;
+  warn('未找到 Git Bash（bash.exe），暂以裸 bash 命令写入。状态栏若不显示，请安装 Git for Windows 后重跑安装：');
+  warn('  https://git-scm.com/download/win');
+  return `bash "${toWinPath(TARGET)}"`;
 }
 
 // ── Dependency checks (non-fatal except syntax errors) ──
 function checkRuntime(bashPath) {
   if (!bashPath) {
-    warn('未检测到 bash：statusline.sh 需要 bash 运行（macOS/Linux 系统自带；Windows 装 Git for Windows）');
+    warn('未检测到 bash：statusline.sh 需要 Git Bash 运行（安装 Git for Windows：https://git-scm.com/download/win）');
     return;
   }
   const syntax = spawnSync(bashPath, ['-n', TARGET], { encoding: 'utf8' });
@@ -163,9 +155,7 @@ function checkRuntime(bashPath) {
   const jq = spawnSync(bashPath, ['-c', 'command -v jq'], { encoding: 'utf8' });
   if (jq.status !== 0) {
     warn('未检测到 jq：statusline 运行需要 jq 解析 stdin JSON。安装命令：');
-    warn(IS_WINDOWS ? '  winget install jqlang.jq' :
-         process.platform === 'darwin' ? '  brew install jq' :
-         '  sudo apt install jq   # 或 dnf install jq');
+    warn('  winget install jqlang.jq');
   }
 }
 
@@ -238,7 +228,7 @@ async function resolveSource(explicitPath) {
   try {
     return await download(`${REPO_RAW_BASE}/statusline.sh`);
   } catch (e) {
-    die(`${e.message}\n网络不通时可手动下载 statusline.sh，再执行：node install.js /path/to/statusline.sh`);
+    die(`${e.message}\n网络不通时可手动下载 statusline.sh，再执行：node install.js C:\\path\\to\\statusline.sh`);
   }
 }
 

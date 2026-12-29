@@ -1,6 +1,6 @@
 # dotfiles
 
-个人配置与开发工具集合。
+Windows 下的个人配置与开发工具集合，两个工具都只支持 Windows。
 
 | 目录 | 说明 |
 |---|---|
@@ -9,50 +9,41 @@
 
 ## 快速安装
 
-以下命令会从本仓库下载对应的安装器；详细说明与手动安装方式见各子目录的 README。
+以下命令会从本仓库下载安装器；详细说明与手动安装方式见各子目录的 README。
 
 ### claude-code-statusline
 
-**macOS / Linux**（Windows 的 Git Bash 里同样可用）：
+**CMD**：
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/claude-code-statusline/install.js | node
-```
-
-**Windows**（PowerShell 或 CMD）：
-
-```
+```cmd
 curl.exe -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/claude-code-statusline/install.js -o install.js && node install.js
+```
+
+**PowerShell**：
+
+```powershell
+curl.exe -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/claude-code-statusline/install.js -o install.js; node install.js
 ```
 
 ### git-config-sync
 
-**macOS / Linux**（Windows 的 Git Bash 里同样可用）：
+**CMD**：
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.sh | bash
+```cmd
+curl.exe -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.cmd -o install.cmd && install.cmd
 ```
 
-**Windows PowerShell**：
+**PowerShell**：
 
 ```powershell
-curl.exe -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.ps1 -o install.ps1; powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
-```
-
-**Windows CMD**：
-
-```
-curl.exe -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.cmd -o install.cmd && install.cmd
+curl.exe -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.cmd -o install.cmd; .\install.cmd
 ```
 
 ## 本地安装
 
 clone 本仓库后，在仓库根目录执行：
 
-- claude-code-statusline：`node claude-code-statusline/install.js`
-- git-config-sync：
-  - macOS / Linux：`bash git-config-sync/install.sh git-config-sync/config/gitconfig`
-  - PowerShell：`powershell -NoProfile -ExecutionPolicy Bypass -File git-config-sync\install.ps1 git-config-sync\config\gitconfig`
-  - CMD：`git-config-sync\install.cmd git-config-sync\config\gitconfig`
+- claude-code-statusline：`node claude-code-statusline\install.js`
+- git-config-sync：`git-config-sync\install.cmd git-config-sync\config\gitconfig`
 
-修改 `git-config-sync/config/gitconfig` 后，重新执行上面的对应命令即可同步到本机，无需先 push。
+修改 `git-config-sync/config/gitconfig` 后，重新执行上面的命令即可同步到本机，无需先 push。

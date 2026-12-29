@@ -305,7 +305,7 @@ if ! $has_stdin_rates && [ "$API_FALLBACK_ENABLED" = "true" ]; then
     needs_refresh=true
 
     if [ -f "$cache_file" ]; then
-        cache_mtime=$(stat -c %Y "$cache_file" 2>/dev/null || stat -f %m "$cache_file" 2>/dev/null)
+        cache_mtime=$(stat -c %Y "$cache_file" 2>/dev/null)
         now=$(date +%s)
         cache_age=$(( now - cache_mtime ))
         if [ "$cache_age" -lt "$cache_max_age" ]; then
@@ -318,24 +318,11 @@ if ! $has_stdin_rates && [ "$API_FALLBACK_ENABLED" = "true" ]; then
         token=""
         if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
             token="$CLAUDE_CODE_OAUTH_TOKEN"
-        elif command -v security >/dev/null 2>&1; then
-            blob=$(security find-generic-password -s "Claude Code-credentials" -w 2>/dev/null)
-            if [ -n "$blob" ]; then
-                token=$(echo "$blob" | jq -r '.claudeAiOauth.accessToken // empty' 2>/dev/null)
-            fi
         fi
         if [ -z "$token" ] || [ "$token" = "null" ]; then
             creds_file="${HOME}/.claude/.credentials.json"
             if [ -f "$creds_file" ]; then
                 token=$(jq -r '.claudeAiOauth.accessToken // empty' "$creds_file" 2>/dev/null)
-            fi
-        fi
-        if [ -z "$token" ] || [ "$token" = "null" ]; then
-            if command -v secret-tool >/dev/null 2>&1; then
-                blob=$(timeout 2 secret-tool lookup service "Claude Code-credentials" 2>/dev/null)
-                if [ -n "$blob" ]; then
-                    token=$(echo "$blob" | jq -r '.claudeAiOauth.accessToken // empty' 2>/dev/null)
-                fi
             fi
         fi
 
