@@ -19,28 +19,28 @@
 **macOS / Linux**（Windows 的 Git Bash 里同样可用）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mesopix/git-config/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.sh | bash
 ```
 
 **Windows PowerShell**：
 
 ```powershell
-curl.exe -fsSL https://raw.githubusercontent.com/mesopix/git-config/main/install.ps1 -o install.ps1; powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
+curl.exe -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.ps1 -o install.ps1; powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
 ```
 
 **Windows CMD**：
 
 ```
-curl.exe -fsSL https://raw.githubusercontent.com/mesopix/git-config/main/install.cmd -o install.cmd && install.cmd
+curl.exe -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.cmd -o install.cmd && install.cmd
 ```
 
 Windows 的两种方式会把安装脚本临时下载到当前目录，成功后自动删除；失败则保留，修复后可直接重跑 `powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1` 或 `install.cmd`，无需重新下载。
 
-也可以 clone 仓库后从本地文件安装（无需联网）：
+也可以 clone 仓库后在仓库根目录从本地文件安装（无需联网）：
 
-- macOS / Linux：`bash install.sh config/gitconfig`
-- PowerShell：`powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 config\gitconfig`
-- CMD：`install.cmd config\gitconfig`
+- macOS / Linux：`bash git-config-sync/install.sh git-config-sync/config/gitconfig`
+- PowerShell：`powershell -NoProfile -ExecutionPolicy Bypass -File git-config-sync\install.ps1 git-config-sync\config\gitconfig`
+- CMD：`git-config-sync\install.cmd git-config-sync\config\gitconfig`
 
 安装器会自动完成：
 
@@ -55,11 +55,11 @@ Windows 的两种方式会把安装脚本临时下载到当前目录，成功后
 - macOS / Linux：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mesopix/git-config/main/install.sh | bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync/install.sh | bash -s -- --uninstall
 ```
 
-- PowerShell：`powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Uninstall`
-- CMD：`install.cmd -u`
+- PowerShell：`powershell -NoProfile -ExecutionPolicy Bypass -File git-config-sync\install.ps1 -Uninstall`
+- CMD：`git-config-sync\install.cmd -u`
 
 （只移除指向托管文件的 `include.path` 条目并删除托管文件，其他全局配置与其他 `include.path` 条目均不受影响。）
 
@@ -74,6 +74,6 @@ git config --global --add include.path "<托管配置的绝对路径>"
 
 ## 修改配置
 
-编辑 [`config/gitconfig`](config/gitconfig) 后在仓库内执行 `bash install.sh config/gitconfig`（Windows 用对应的 PowerShell/CMD 命令）即可同步到本机，无需 push；push 后重新执行安装命令则从 GitHub 拉取最新配置。
+编辑 [`config/gitconfig`](config/gitconfig) 后在仓库根目录执行 `bash git-config-sync/install.sh git-config-sync/config/gitconfig`（Windows 用对应的 PowerShell/CMD 命令）即可同步到本机，无需 push；push 后重新执行安装命令则从 GitHub 拉取最新配置。
 
 > 旧版 Go / Node 安装器的托管路径与 `include.path` 写法与现在完全一致，装过的机器直接重跑对应平台的安装命令即可无缝切换，无需先卸载。

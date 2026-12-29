@@ -6,7 +6,7 @@
 
 ```
 Opus 5 │ ✍️ 23% 200k │ ⏱ 12m │ xhigh │ 🧠 Thinking
-📁 ~/repos/claude-code-statusline
+📁 ~/repos/dotfiles/claude-code-statusline
 🌿 master*
 current ●●●○○○○○○○  27% ⟳ 3:47pm
 weekly  ●○○○○○○○○○  11% ⟳ aug 25, 9:00am
@@ -34,18 +34,18 @@ weekly  ●○○○○○○○○○  11% ⟳ aug 25, 9:00am
 **macOS / Linux**（Windows 的 Git Bash 里同样可用）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/anonymous/claude-code-statusline/main/install.js | node
+curl -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/claude-code-statusline/install.js | node
 ```
 
 **Windows**（PowerShell 或 CMD，系统自带 curl.exe）：
 
 ```
-curl.exe -fsSL https://raw.githubusercontent.com/anonymous/claude-code-statusline/main/install.js -o install.js && node install.js
+curl.exe -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/claude-code-statusline/install.js -o install.js && node install.js
 ```
 
 （install.js 会临时下载到当前目录，安装成功后自动删除；失败则保留，修复问题后可直接 `node install.js` 重试，无需重新下载）
 
-也可以 clone 仓库后在目录内执行 `node install.js`（此时直接使用本地 `statusline.sh`，无需联网）。
+也可以 clone 仓库后在仓库根目录执行 `node claude-code-statusline/install.js`（此时直接使用同目录下的 `statusline.sh`，无需联网）。
 
 安装器会自动完成：
 
@@ -60,10 +60,10 @@ curl.exe -fsSL https://raw.githubusercontent.com/anonymous/claude-code-statuslin
 **卸载**：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/anonymous/claude-code-statusline/main/install.js | node - --uninstall
+curl -fsSL https://raw.githubusercontent.com/mesopix/dotfiles/main/claude-code-statusline/install.js | node - --uninstall
 ```
 
-或本地执行 `node install.js --uninstall`。
+或本地执行 `node claude-code-statusline/install.js --uninstall`。
 
 ### 手动安装
 

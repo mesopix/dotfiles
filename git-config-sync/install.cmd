@@ -10,7 +10,7 @@ rem   install.cmd                        download config/gitconfig from GitHub a
 rem   install.cmd C:\path\to\gitconfig   install from a local file
 rem   install.cmd -u                     remove the include.path entry and the managed gitconfig
 
-set "REPO_RAW_BASE=https://raw.githubusercontent.com/mesopix/git-config/main"
+set "REPO_RAW_BASE=https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync"
 set "TOOL_NAME=git-config-sync"
 
 rem remember the console codepage so it can be restored on exit

@@ -14,7 +14,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$REPO_RAW_BASE = 'https://raw.githubusercontent.com/mesopix/git-config/main'
+$REPO_RAW_BASE = 'https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config-sync'
 $TOOL_NAME = 'git-config-sync'
 
 # Non-ASCII output glyphs are built at runtime so this file can stay pure

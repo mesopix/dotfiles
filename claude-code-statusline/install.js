@@ -18,7 +18,7 @@ const path = require('path');
 const https = require('https');
 const { spawnSync } = require('child_process');
 
-const REPO_RAW_BASE = 'https://raw.githubusercontent.com/anonymous/claude-code-statusline/main';
+const REPO_RAW_BASE = 'https://raw.githubusercontent.com/mesopix/dotfiles/main/claude-code-statusline';
 
 const IS_WINDOWS = process.platform === 'win32';
 
@@ -224,8 +224,13 @@ async function resolveSource(explicitPath) {
     ok(`使用本地源文件：${p}`);
     return fs.readFileSync(p);
   }
-  const local = path.join(process.cwd(), 'statusline.sh');
-  if (fs.existsSync(local)) {
+  // Prefer statusline.sh beside this installer so `node claude-code-statusline/install.js`
+  // works from the monorepo root; fall back to the current directory.
+  const local = [
+    path.resolve(__dirname, 'statusline.sh'),
+    path.resolve(process.cwd(), 'statusline.sh'),
+  ].find((p) => fs.existsSync(p));
+  if (local) {
     ok(`使用本地源文件：${local}`);
     return fs.readFileSync(local);
   }
