@@ -38,3 +38,19 @@ iex (irm 'https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config/ins
 iex (irm 'https://raw.githubusercontent.com/mesopix/dotfiles/main/git-config/uninstall.ps1')
 ```
 
+### pwsh
+
+为 PowerShell 7（`pwsh`）启用行内历史建议、方向键前缀搜索和 Tab 菜单补全。新开一个 `pwsh` 窗口，输入用过的命令开头，按 → 即可补全。详见 [pwsh 详情](pwsh/README.md)。
+
+安装：
+
+```powershell
+iex (irm 'https://raw.githubusercontent.com/mesopix/dotfiles/main/pwsh/install.ps1')
+```
+
+卸载：
+
+```powershell
+iex (irm 'https://raw.githubusercontent.com/mesopix/dotfiles/main/pwsh/uninstall.ps1')
+```
+
