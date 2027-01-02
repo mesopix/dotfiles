@@ -17,6 +17,3 @@ if ($Host.Name -eq 'ConsoleHost' -and [Environment]::UserInteractive)
 
 # 2. 增强 Tab 键补全体验（菜单式选择）
 Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete
-
-# 3. 让 ls/dir 命令显示精美的图标
-Import-Module Terminal-Icons
